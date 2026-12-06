@@ -142,6 +142,18 @@ void Game::kill() {
 void Game::force_close() {
     is_force_closed = true;
     is_open = false;
+    event_cache.clear();
+    expected_users.clear();
+
+    ser::Hashtable kept_props;
+    for (const auto& key : lobby_props)
+        if (auto it = custom_props.find(key); it != custom_props.end())
+            kept_props.emplace(it->first, std::move(it->second));
+    custom_props = std::move(kept_props);
+
+    for (auto& game_peer : peers)
+        game_peer.actor_props.clear();
+
     trigger_lobby_update();
 
     ser::Hashtable close_props{{GameProps::IsOpen, false}};
@@ -639,12 +651,16 @@ void Game::insert_game_props(ser::Hashtable update) {
         if constexpr (GameProps::game_param == GameProps::IsOpen)                                                      \
             if (is_force_closed)                                                                                       \
                 break;                                                                                                 \
+        /* If game has custom storage disabled, just ignore the attempt */                                             \
+        if constexpr (GameProps::game_param == GameProps::LobbyProperties)                                             \
+            if (has_custom_storage_disabled())                                                                         \
+                break;                                                                                                 \
         update_lobby |= value.store_if<type>(var) && updates_lobby;                                                    \
         break;
                 PROP_MAP
 #undef PROP_MAP_ENTRY
             }
-        } else {
+        } else if (!has_custom_storage_disabled()) {
             // Update custom props
             if (!value.is_null())
                 custom_props[key] = value;
@@ -665,6 +681,9 @@ void Game::insert_game_props(ser::Hashtable update) {
 
 bool Game::expect_game_props(ser::Hashtable expected) {
     ZoneScoped;
+
+    if (has_custom_storage_disabled())
+        return true;
 
     bool ok = true;
 #define PROP_MAP_ENTRY(game_param, type, var, updates_lobby)                                                                                                   \
@@ -696,6 +715,9 @@ bool Game::insert_actor_props(int32_t actor_id, const ser::Hashtable& update) {
     if (!game_peer)
         return false;
 
+    if (has_custom_storage_disabled())
+        return true;
+
     auto& actor_props = game_peer->actor_props;
 
     const bool delete_null = flags & GameFlags::DeleteNullProps;
@@ -716,6 +738,9 @@ bool Game::expect_actor_props(int32_t actor_id, const ser::Hashtable& expected) 
     auto *game_peer = find_peer(actor_id);
     if (!game_peer)
         return false;
+
+    if (has_custom_storage_disabled())
+        return true;
 
     const auto& actor_props = game_peer->actor_props;
     for (const auto& [key, value] : expected)

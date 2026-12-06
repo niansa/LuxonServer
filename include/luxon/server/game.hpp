@@ -171,6 +171,11 @@ struct Game : std::enable_shared_from_this<Game> {
     /// \brief Forces game to be closed and be unable to be re-opened.
     ///
     void force_close();
+    ///
+    /// \brief Returns whether new properties, cached events, etc. are blocked from being stored
+    /// \return True if block is active otherwise false
+    ///
+    bool has_custom_storage_disabled() const { return footprint_limit_exceeded && is_force_closed; }
 
     ///
     /// \brief Creates a GamePeer that can later be added to the game

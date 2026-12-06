@@ -278,7 +278,8 @@ Awaitable<> GameServerHandler::HandleOperationRequest(ser::OperationRequestMessa
             }
 
             // Add To Cache
-            const bool can_cache = (cache_op == CacheOperation::AddToRoomCache || cache_op == CacheOperation::AddToRoomCacheGlobal);
+            const bool can_cache = !game->is_force_closed && (cache_op == CacheOperation::AddToRoomCache ||
+                                                              cache_op == CacheOperation::AddToRoomCacheGlobal);
             const bool does_cache =
                 can_cache && params->get<ActorList>() == nullptr &&
                 params->get<DictKeyCodes::RoutingAndEvents::ReceiverGroup>() != ReceiverGroup::MasterClient &&
