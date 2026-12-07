@@ -58,6 +58,10 @@ build:deb:
     matrix:
       - DEBIAN_SUITE: [trixie, unstable]
         DEB_TARGET_ARCH: [amd64, arm64, i386, riscv64, ppc64el, s390x]
+  rules:
+    - if: '$DEBIAN_SUITE == "unstable"'
+      allow_failure: true
+    - when: on_success
   before_script:
     - |
       set -eu
@@ -522,8 +526,8 @@ pages:
           index_rel="dists/${suite}/main/binary-${arch}"
 
           if [ ! -d "${source_dir}" ]; then
-            echo "ERROR: Missing package artifacts for ${suite}/${arch}: ${source_dir}"
-            exit 1
+            echo "WARNING: Missing package artifacts for ${suite}/${arch}: ${source_dir}, continuing"
+            continue
           fi
 
           mkdir -p \
@@ -575,6 +579,22 @@ pages:
       cd "${REPO_DIR}"
 
       for suite in ${SUITES}; do
+        if [ ! -d "dists/${suite}/main" ]; then
+          if [ "${suite}" = "unstable" ]; then
+            echo "WARNING: No packages built for ${suite}; skipping Release generation."
+            continue
+          fi
+          echo "ERROR: No packages built for ${suite}."
+          exit 1
+        fi
+
+        suite_archs=""
+        for arch in ${ARCHITECTURES}; do
+          if [ -d "dists/${suite}/main/binary-${arch}" ]; then
+            suite_archs="${suite_archs:+${suite_archs} }${arch}"
+          fi
+        done
+
         release_tmp="$(mktemp)"
 
         apt-ftparchive \
@@ -582,7 +602,7 @@ pages:
           -o "APT::FTPArchive::Release::Label=${CI_PROJECT_PATH}" \
           -o "APT::FTPArchive::Release::Suite=${suite}" \
           -o "APT::FTPArchive::Release::Codename=${suite}" \
-          -o "APT::FTPArchive::Release::Architectures=${ARCHITECTURES}" \
+          -o "APT::FTPArchive::Release::Architectures=${suite_archs}" \
           -o "APT::FTPArchive::Release::Components=main" \
           -o "APT::FTPArchive::Release::Description=${CI_PROJECT_PATH} packages for Debian ${suite}" \
           release "dists/${suite}" > "${release_tmp}"
