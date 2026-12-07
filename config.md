@@ -6,7 +6,7 @@ Defines the server endpoints to run, grouped by server type: `NameServer`, `Mast
 
 * **`port`** (integer, required): Local port the server listens on.
 * **`external_address`** (string, optional): Externally reachable UDP `host:port` advertised to clients.
-* **`allow_unsolicited`** (boolean, default `false`): Allows unsolicited/unauthenticated connections on this GameServer.
+* **`allow_unsolicited`** (boolean, default `false`): Allows unsolicited/unauthenticated connections on this GameServer. Allows NameServer/MasterServer to be skipped.
 * **`subprocess`** (boolean, default `false`): Runs this GameServer endpoint in a subprocess. *(Requires `LUXON_SERVER_ENABLE_MULTIPROCESSING`.)*
 * **`stun_server`** (string or map, optional): STUN server used for NAT traversal. Can be a hostname string (uses default port `19302`) or a map with:
   * **`host`** (string, required): STUN server hostname.
