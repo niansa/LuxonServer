@@ -83,7 +83,12 @@ Game::~Game() {
     server_manager.ipc_broadcast(ipc_event);
 #endif
 
-    server_manager.get_logger().info("Game '{}' in app '{}' is being deleted", id, lobby->app->id);
+    auto& logger = server_manager.get_logger();
+    logger.info("Game '{}' in app '{}' is being deleted", id, lobby->app->id);
+    if (!is_created)
+        logger.warn("Game '{}' in app '{}' didn't even complete creation before deletion! Perhaps the client was "
+                    "unable to connect to GameServer due to server or firewall configuration issue?",
+                    id, lobby->app->id);
 }
 
 Game::Game(std::shared_ptr<Lobby> lobby, std::string id, std::string_view server_address)
