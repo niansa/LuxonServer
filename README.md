@@ -240,7 +240,7 @@ It exposes and accepts Photon/Luxon ser messages and values in a format document
 
 This interface is also available with Luxon Server built as a WebAssembly module.
 
-I consider the ABI to be reasonably stable, but I recommend pinning Luxon Server to a specific commit or tag when publishing your own bindings!
+The ABI is stable and I am being very careful to not break it. In case ABI breakage *does* occur it will be mentioned in the release notes.
 
 For enabling it, see [Building](#building).
 

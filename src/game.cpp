@@ -115,6 +115,53 @@ bool Game::matches_game_info(const GameInfo& info) const {
     return true;
 }
 
+void Game::kill() {
+    ZoneScoped;
+
+    // Make game invisible
+    if (is_visible) {
+        is_visible = false;
+        for (auto& handler : lobby->game_list_update_handlers)
+            handler.game_delete(this);
+    }
+
+    // Force the game to close
+    force_close();
+
+    // Disconnect all peers
+    std::vector<std::shared_ptr<Peer>> peers_to_disconnect;
+    peers_to_disconnect.reserve(peers.size());
+    for (auto& game_peer : peers)
+        if (auto peer = game_peer.peer.lock())
+            peers_to_disconnect.push_back(std::move(peer));
+
+    for (auto& peer : peers_to_disconnect)
+        peer->disconnect();
+}
+
+void Game::force_close() {
+    is_force_closed = true;
+    is_open = false;
+    event_cache.clear();
+    expected_users.clear();
+
+    ser::Hashtable kept_props;
+    for (const auto& key : lobby_props)
+        if (auto it = custom_props.find(key); it != custom_props.end())
+            kept_props.emplace(it->first, std::move(it->second));
+    custom_props = std::move(kept_props);
+
+    for (auto& game_peer : peers)
+        game_peer.actor_props.clear();
+
+    trigger_lobby_update();
+
+    ser::Hashtable close_props{{GameProps::IsOpen, false}};
+    auto prop_event = create_property_update_event(0, std::move(close_props));
+    prop_event.receivers = ReceiverGroup::All;
+    broadcast_event(prop_event);
+}
+
 GamePeer Game::create_peer(std::shared_ptr<Peer> peer) {
     ZoneScoped;
 
@@ -215,7 +262,7 @@ restart:
 
     if (peers.empty()) {
         // Lobby is empty now, use a scheduled tasks to stay alive for at least empty_game_ttl milliseconds
-        if (empty_game_ttl > 0)
+        if (empty_game_ttl > 0 && !is_force_closed)
             lobby->app->server_manager.add_scheduled_task(empty_game_ttl, [game = shared_from_this()]() {});
 
         // Call into plugins
@@ -335,7 +382,7 @@ std::pair<int16_t, std::string_view> Game::validate_join(const std::string& user
         return {ErrorCodes::Matchmaking::GameIdNotExists, "Game does not exist"};
 
     // Return error if game is closed
-    if (!is_open)
+    if (!is_open || is_force_closed)
         return {ErrorCodes::Matchmaking::GameClosed, "Game is closed"};
 
     // Check capacity (peers + expected users)
@@ -398,6 +445,111 @@ void Game::trigger_lobby_update() {
 #endif
 }
 
+ser::Footprint Game::measure_footprint(ser::FootprintLimits limits) const {
+    ZoneScoped;
+
+    ser::Footprint fres{};
+
+    const auto add_bytes = [&](std::size_t bytes) {
+        fres.bytes += bytes;
+        if (fres.bytes > limits.max_bytes)
+            fres.limit_exceeded = true;
+        return !fres.limit_exceeded;
+    };
+
+    const auto add_footprint = [&](const ser::Footprint& fp) {
+        fres.bytes += fp.bytes;
+        fres.complexity += fp.complexity;
+        if (fp.limit_exceeded || fres.bytes > limits.max_bytes || fres.complexity > limits.max_complexity)
+            fres.limit_exceeded = true;
+        return !fres.limit_exceeded;
+    };
+
+    const auto remaining_limits = [&]() -> ser::FootprintLimits {
+        return {
+            .max_bytes = limits.max_bytes - fres.bytes,
+            .max_complexity = limits.max_complexity - fres.complexity,
+        };
+    };
+
+    // Strings
+    if (!add_bytes(id.size() + lobby_props.capacity() * sizeof(std::string)))
+        return fres;
+    for (const auto& user_id : expected_users)
+        if (!add_bytes(sizeof(std::string) + user_id.size()))
+            return fres;
+    for (const auto& prop : lobby_props)
+        if (!add_bytes(prop.size()))
+            return fres;
+
+    // Game and actor properties
+    if (!custom_props.empty() && !add_footprint(ser::Value::measure_footprint(custom_props, remaining_limits())))
+        return fres;
+    for (const auto& game_peer : peers)
+        if (!game_peer.actor_props.empty() &&
+            !add_footprint(ser::Value::measure_footprint(game_peer.actor_props, remaining_limits())))
+            return fres;
+
+    // Cached events
+    if (!add_bytes(event_cache.size() * sizeof(Event)))
+        return fres;
+    for (const auto& event : event_cache) {
+        bool has_cached = false;
+        for (const auto& cache : event.cached_data) {
+            if (!cache.empty()) {
+                has_cached = true;
+                if (!add_bytes(cache.size()))
+                    return fres;
+            }
+        }
+        if (!has_cached)
+            if (!event.data.is_null() && !add_footprint(event.data.measure_footprint(remaining_limits())))
+                return fres;
+    }
+
+    return fres;
+}
+
+void Game::check_footprint_limits(const std::shared_ptr<logger>& logger) {
+    if (footprint_limit_exceeded)
+        return;
+
+    // Check footprint limits
+    const auto& app_settings = lobby->app->get_settings();
+    if (app_settings.max_room_footprint_bytes || app_settings.max_room_footprint_complexity) {
+        ser::FootprintLimits footprint_limits{};
+        if (app_settings.max_room_footprint_bytes)
+            footprint_limits.max_bytes = app_settings.max_room_footprint_bytes;
+        if (app_settings.max_room_footprint_complexity)
+            footprint_limits.max_complexity = app_settings.max_room_footprint_complexity;
+
+        const auto footprint = measure_footprint(footprint_limits);
+        if (footprint.limit_exceeded) {
+            footprint_limit_exceeded = true;
+
+            logger->warn("Game '{}' exceeded room footprint limits (bytes={}, complexity={})", id, footprint.bytes,
+                         footprint.complexity);
+
+            // Notify clients
+            Event error_event{
+                .code = EventCodes::Error,
+                .sender_actor_id = 0,
+                .receivers = ReceiverGroup::All,
+            };
+            error_event.top_params[DictKeyCodes::LoadBalancing::Info] =
+                std::string("Room closed because of exceeding footprint limits");
+            broadcast_event(error_event);
+
+            if (app_settings.max_room_footprint_exceed_action == AppSettings::KillRoom)
+                kill();
+            else
+                force_close();
+
+            return;
+        }
+    }
+}
+
 #define PROP_MAP                                                                                                                                               \
     PROP_MAP_ENTRY(MaxPlayers, uint8_t, max_peers, true);                                                                                                      \
     PROP_MAP_ENTRY(IsVisible, bool, is_visible, false);                                                                                                        \
@@ -413,6 +565,9 @@ ser::Value Game::get_game_prop(const ser::Value& key) {
     bool update_lobby = false;
 
     if (key.is<uint8_t>()) {
+        if (key.get<uint8_t>() == GameProps::IsOpen && is_force_closed)
+            return false;
+
         switch (key.get<uint8_t>()) {
 #define PROP_MAP_ENTRY(game_param, type, var, updates_lobby)                                                                                                   \
     case GameProps::game_param:                                                                                                                                \
@@ -449,6 +604,9 @@ ser::Hashtable Game::get_lobby_game_props() const {
         if (custom_props.contains(key))
             fres.emplace(key, custom_props.at(key));
 
+    if (is_force_closed)
+        fres[GameProps::IsOpen] = false;
+
     return fres;
 }
 
@@ -464,6 +622,9 @@ ser::Hashtable Game::get_game_props(bool no_custom) {
     PROP_MAP
 #undef PROP_MAP_ENTRY
     fres[GameProps::PlayerCount] = reported_count;
+
+    if (is_force_closed)
+        fres[GameProps::IsOpen] = false;
 
     return fres;
 }
@@ -488,24 +649,32 @@ void Game::insert_game_props(ser::Hashtable update) {
         if (key.is<uint8_t>()) {
             // Update built in props
             switch (key.get<uint8_t>()) {
-#define PROP_MAP_ENTRY(game_param, type, var, updates_lobby)                                                                                                   \
-    case GameProps::game_param:                                                                                                                                \
-        /* Delete game from lobby list if freshly made invisible */                                                                                            \
-        if constexpr (GameProps::game_param == GameProps::IsVisible)                                                                                           \
-            if (is_visible && value.is<bool>())                                                                                                                \
-                delete_from_lobby = !value.get<bool>();                                                                                                        \
-        /* If changing master isn't allowed, just ignore the attempt */                                                                                        \
-        if constexpr (GameProps::game_param == GameProps::MasterClientId)                                                                                      \
-            if (!lobby->app->get_settings().allow_change_master)                                                                                               \
-                break;                                                                                                                                         \
-        update_lobby |= value.store_if<type>(var) && updates_lobby;                                                                                            \
+#define PROP_MAP_ENTRY(game_param, type, var, updates_lobby)                                                           \
+    case GameProps::game_param:                                                                                        \
+        /* Delete game from lobby list if freshly made invisible */                                                    \
+        if constexpr (GameProps::game_param == GameProps::IsVisible)                                                   \
+            if (is_visible && value.is<bool>())                                                                        \
+                delete_from_lobby = !value.get<bool>();                                                                \
+        /* If changing master isn't allowed, just ignore the attempt */                                                \
+        if constexpr (GameProps::game_param == GameProps::MasterClientId)                                              \
+            if (!lobby->app->get_settings().allow_change_master)                                                       \
+                break;                                                                                                 \
+        /* If game is force closed, just ignore the attempt */                                                         \
+        if constexpr (GameProps::game_param == GameProps::IsOpen)                                                      \
+            if (is_force_closed)                                                                                       \
+                break;                                                                                                 \
+        /* If game has custom storage disabled, just ignore the attempt */                                             \
+        if constexpr (GameProps::game_param == GameProps::LobbyProperties)                                             \
+            if (has_custom_storage_disabled())                                                                         \
+                break;                                                                                                 \
+        update_lobby |= value.store_if<type>(var) && updates_lobby;                                                    \
         break;
                 PROP_MAP
 #undef PROP_MAP_ENTRY
             }
-        } else {
+        } else if (!has_custom_storage_disabled()) {
             // Update custom props
-            if (!key.is_null())
+            if (!value.is_null())
                 custom_props[key] = value;
             else if (delete_null)
                 if (auto res = custom_props.find(key); res != custom_props.end())
@@ -524,6 +693,9 @@ void Game::insert_game_props(ser::Hashtable update) {
 
 bool Game::expect_game_props(ser::Hashtable expected) {
     ZoneScoped;
+
+    if (has_custom_storage_disabled())
+        return true;
 
     bool ok = true;
 #define PROP_MAP_ENTRY(game_param, type, var, updates_lobby)                                                                                                   \
@@ -555,11 +727,14 @@ bool Game::insert_actor_props(int32_t actor_id, const ser::Hashtable& update) {
     if (!game_peer)
         return false;
 
+    if (has_custom_storage_disabled())
+        return true;
+
     auto& actor_props = game_peer->actor_props;
 
     const bool delete_null = flags & GameFlags::DeleteNullProps;
     for (const auto& [key, value] : update) {
-        if (!key.is_null())
+        if (!value.is_null())
             actor_props[key] = value;
         else if (delete_null)
             if (auto res = actor_props.find(key); res != actor_props.end())
@@ -572,7 +747,14 @@ bool Game::insert_actor_props(int32_t actor_id, const ser::Hashtable& update) {
 bool Game::expect_actor_props(int32_t actor_id, const ser::Hashtable& expected) {
     ZoneScoped;
 
-    const auto& actor_props = find_peer(actor_id)->actor_props;
+    auto *game_peer = find_peer(actor_id);
+    if (!game_peer)
+        return false;
+
+    if (has_custom_storage_disabled())
+        return true;
+
+    const auto& actor_props = game_peer->actor_props;
     for (const auto& [key, value] : expected)
         if ((!actor_props.contains(key) && (!value.is_null() || !(flags & GameFlags::DeleteNullProps))) || actor_props.at(key) != value)
             return false;
