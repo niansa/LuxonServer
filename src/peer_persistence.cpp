@@ -36,9 +36,9 @@ void store_persistent_peer(ServerManager& server_manager, std::unique_ptr<PeerPe
     // Make sure to not store peer holding an expired game
     pp->reset_owned_game_if_created();
 
-    // Make persistent peer expire after 30 seconds
-    server_manager.add_scheduled_task(30000, [&server_manager, token = string_hash(pp->token)]() {
-        // If persistent peer has not been loaded back within 30 seconds, get rid of it
+    // Make persistent peer expire after 10 seconds
+    server_manager.add_scheduled_task(10000, [&server_manager, token = string_hash(pp->token)]() {
+        // If persistent peer has not been loaded back by now, get rid of it
         std::erase_if(server_manager.peer_persistent_data, [token](const auto& v) { return string_hash(v->token) == token; });
     });
     server_manager.peer_persistent_data.emplace_back(std::move(pp));
