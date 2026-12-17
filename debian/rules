@@ -19,8 +19,7 @@ override_dh_auto_configure:
 		-DLUXON_SERVER_HOOKPOINTS=ON \
 		-DLUXON_SERVER_ENABLE_SETTINGS_DATABASE=ON \
 		-DLUXON_SERVER_BUILD_FFI=ON \
-		-DLUXON_SERVER_USE_SPDLOG=ON \
-		-DLUXON_SERVER_USE_SANMAKE=OFF
+		-DLUXON_SERVER_USE_SPDLOG=ON
 
 override_dh_auto_install:
 	mkdir -p debian/luxon-server/usr/bin
