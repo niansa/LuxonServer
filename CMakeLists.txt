@@ -101,7 +101,7 @@ endif()
 
 # Include sanmake
 if (LUXON_SERVER_USE_SANMAKE)
-    CPMAddPackage("gl:niansa/sanmake@1.1")
+    CPMAddPackage("gl:niansa/sanmake@1.2")
 else()
     add_library(sanmake INTERFACE)
 endif()
@@ -124,12 +124,12 @@ endif()
 
 # Include magic enum
 if (NOT TARGET magic_enum)
-    CPMAddPackage("gh:Neargye/magic_enum@0.9.7")
+    CPMAddPackage("gh:Neargye/magic_enum@0.10.0")
 endif()
 
 # Include boost pfr
 if (NOT TARGET boost_pfr)
-    CPMAddPackage("gh:boostorg/pfr#boost-1.91.0")
+    CPMAddPackage("gh:boostorg/pfr#boost-1.93.0")
 endif()
 
 # Include basic coro
