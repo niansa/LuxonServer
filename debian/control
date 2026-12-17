@@ -3,7 +3,7 @@ Maintainer: Tuxifan <tuxifan@posteo.de>
 Section: net
 Priority: optional
 Standards-Version: 4.7.0
-Build-Depends: debhelper-compat (= 13), cmake, ninja-build, git, libmbedtls-dev, libspdlog-dev
+Build-Depends: debhelper-compat (= 13), cmake, ninja-build, git, libmbedtls-dev, libspdlog-dev, libubsan1
 
 Package: luxon-server
 Architecture: any
