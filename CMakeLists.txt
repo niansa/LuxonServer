@@ -101,7 +101,7 @@ endif()
 
 # Include sanmake
 if (LUXON_SERVER_USE_SANMAKE)
-    CPMAddPackage("gl:niansa/sanmake@1.0")
+    CPMAddPackage("gl:niansa/sanmake@1.1")
 else()
     add_library(sanmake INTERFACE)
 endif()
