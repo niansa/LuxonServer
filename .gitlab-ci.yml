@@ -121,7 +121,7 @@ build:alpine:i686:
   before_script:
     - apk update && apk add build-base cmake ninja git linux-headers
   script:
-    - cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_EXE_LINKER_FLAGS="-static" -DLUXON_SERVER_USE_SANMAKE=OFF
+    - cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_EXE_LINKER_FLAGS="-static"
     - cmake --build build
     - mv build/luxon_server build/luxon_server.musl-static.rel+debinfo.linux-i686
 
