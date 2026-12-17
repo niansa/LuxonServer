@@ -167,6 +167,8 @@ template <typename T> constexpr std::string_view value_type_name() {
         return "hashtable<value,value>";
     else if constexpr (std::is_same_v<T, ser::RawCustomValue>)
         return "custom";
+    else if constexpr (std::is_same_v<T, ser::RawCustomArray>)
+        return "custom[]";
     else
         return "unknown";
 }
