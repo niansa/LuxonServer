@@ -459,6 +459,9 @@ Lobby *HttpServer::find_lobby(App *app, std::string_view name, uint8_t type) {
 Lobby *HttpServer::find_lobby(App *app, std::string_view name) {
     ZoneScoped;
 
+    if (name.empty())
+        return nullptr;
+
     const uint8_t type = name.back() - '0';
     name = name.substr(0, name.size() - 1);
     return find_lobby(app, name, type);
