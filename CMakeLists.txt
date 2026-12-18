@@ -62,7 +62,6 @@ set(WEB_ROOT_PATH "${CMAKE_CURRENT_SOURCE_DIR}/web")
 # Apply single-threaded optimizations if strictly single-threaded
 if (NOT LUXON_SERVER_ENABLE_PLUGINS AND NOT LUXON_SERVER_BUILD_FFI AND NOT WIN32 AND NOT LUXON_SERVER_TRACY AND NOT NINTENDO_DS)
     add_compile_options($<$<COMPILE_LANG_AND_ID:CXX,GNU>:-fno-threadsafe-statics>)
-    add_compile_definitions(thread_local=)
 endif()
 
 # MSVC and WASI -specific configurations
