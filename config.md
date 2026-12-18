@@ -21,7 +21,7 @@ Defines the server endpoints to run, grouped by server type: `NameServer`, `Mast
 * **`NoBanner`** (boolean, default `false`): Suppresses startup license banner.
 * **`MaxConnections`** (integer, default `0`): Maximum number of concurrent connections allowed (`0` = unlimited).
 * **`MaxGamePeers`** (integer, default `0`): Global default maximum peers per game (`0` or `>= 255` = unlimited).
-* **`TickTimeBudget`** (integer, default `2000`): Maximum time in milliseconds spent servicing peers per main loop tick (`0` = unlimited). Lower values reduce starvation across many clients at the cost of higher processing latency.
+* **`TickTimeBudget`** (integer, default `2000`): Maximum time in microseconds spent servicing peers per main loop tick (`0` = unlimited). Lower values reduce starvation across many clients at the cost of higher processing latency.
 
 ## Room Footprint Limits
 
