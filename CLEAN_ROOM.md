@@ -1,10 +1,10 @@
 ### Read Before Contributing
 
-Before submitting issues, pull requests, code, or design input that affects the project's **core compatibility logic**, you must verify that you meet the following legal requirements:
+Before submitting issues, pull requests, code, or design input that affects the project's **core compatibility logic**, you must verify that you and any co-contributors (including any AI models) meet the following legal requirements:
 
 - **No Exit Games Agreements**: You must **never** have accepted, signed, or otherwise agreed to the Exit Games / Photon Engine Terms of Service, End User License Agreement (EULA), Non-Disclosure Agreement (NDA), or any other binding agreement with Exit Games in any capacity.
 
-- **No White-Box Access**: You must not have decompiled, reverse-engineered using white-box methods, or viewed the source code of any proprietary Exit Games / Photon binaries or SDKs. Discovering functionality through black-box testing (interacting with the software externally to observe its behavior) is acceptable.
+- **No White-Box Access**: You must not have decompiled, reverse-engineered using white-box methods, or viewed the source code of any proprietary Exit Games / Photon binaries or SDKs. Discovering functionality through black-box testing (interacting with the software externally to observe its behavior) is acceptable. If you can't prove your LLM has never seen any such source code (in its training or context) consider it tainted since Photon SDK source code is floating around loosely in public GitHub game project repositories.
 
 For the purposes of this policy, **core compatibility logic** means code, tests, specifications, or behavioral descriptions whose purpose is to reproduce or define Photon Realtime server behavior, protocol semantics, or client-visible compatibility behavior.
 
