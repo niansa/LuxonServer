@@ -106,6 +106,53 @@ else()
     add_library(sanmake INTERFACE)
 endif()
 
+# Include sanmake
+set(LUXON_TCMALLOC_SUPPORTED OFF)
+if (CMAKE_SYSTEM_NAME MATCHES "^(Linux|FreeBSD|Darwin)$"
+    AND NOT LUXON_SERVER_TRACY
+    AND NOT SANMAKE_ASAN)
+    set(LUXON_TCMALLOC_SUPPORTED ON)
+endif()
+
+cmake_dependent_option(LUXON_SERVER_USE_TCMALLOC
+    "Statically link tcmalloc_minimal into luxon_server" ON
+    "LUXON_TCMALLOC_SUPPORTED" OFF)
+
+if (LUXON_SERVER_USE_TCMALLOC)
+    find_library(TCMALLOC_MINIMAL_STATIC_LIB NAMES libtcmalloc_minimal.a)
+    if (TCMALLOC_MINIMAL_STATIC_LIB)
+        message(STATUS "[Luxon] Using system static tcmalloc_minimal: ${TCMALLOC_MINIMAL_STATIC_LIB}")
+        add_library(luxon_tcmalloc STATIC IMPORTED)
+        set_target_properties(luxon_tcmalloc PROPERTIES
+            IMPORTED_LOCATION "${TCMALLOC_MINIMAL_STATIC_LIB}"
+        )
+        find_package(Threads REQUIRED)
+        target_link_libraries(luxon_tcmalloc INTERFACE Threads::Threads)
+    else()
+        message(STATUS "[Luxon] System libtcmalloc_minimal.a not found; building gperftools via CPM")
+        CPMAddPackage(
+            NAME gperftools
+            GITHUB_REPOSITORY gperftools/gperftools
+            GIT_TAG gperftools-2.19.3
+            OPTIONS
+                "BUILD_SHARED_LIBS OFF"
+                "BUILD_TESTING OFF"
+                "gperftools_build_minimal ON"
+                "gperftools_build_benchmark OFF"
+                "gperftools_enable_libunwind OFF"
+                "gperftools_enable_aw_backtrace OFF"
+        )
+
+        # Disable unity build for tcmalloc since that won't work
+        foreach(_tcmalloc_target IN ITEMS tcmalloc_minimal common low_level_alloc)
+            if (TARGET ${_tcmalloc_target})
+                set_target_properties(${_tcmalloc_target} PROPERTIES UNITY_BUILD OFF)
+            endif()
+        endforeach()
+        add_library(luxon_tcmalloc ALIAS tcmalloc_minimal)
+    endif()
+endif()
+
 # Include spdlog
 if (LUXON_SERVER_USE_SPDLOG)
     if (NOT TARGET spdlog)
@@ -191,6 +238,26 @@ if (LUXON_SERVER_BUILD_FFI)
         CXX_VISIBILITY_PRESET hidden
         VISIBILITY_INLINES_HIDDEN YES
     )
+endif()
+
+if (LUXON_SERVER_USE_TCMALLOC)
+    target_link_libraries(luxon_server luxon_tcmalloc)
+
+    target_compile_options(luxon_server_lib PUBLIC
+        $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:
+            -fno-builtin-malloc
+            -fno-builtin-calloc
+            -fno-builtin-realloc
+            -fno-builtin-free
+        >
+    )
+    target_compile_definitions(luxon_server_lib PRIVATE LUXON_SERVER_HAS_CUSTOM_ALLOCATOR)
+
+    if (CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+        target_link_options(luxon_server PRIVATE -Wl,-u,_tc_malloc)
+    else()
+        target_link_options(luxon_server PRIVATE -Wl,-u,tc_malloc)
+    endif()
 endif()
 
 # Windows specific fixes

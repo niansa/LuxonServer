@@ -1,6 +1,7 @@
 // Copyright (c) 2026, the Luxon Server contributors
 // SPDX-License-Identifier: BSD-3-Clause
 
+#ifndef LUXON_SERVER_HAS_CUSTOM_ALLOCATOR
 #ifdef TRACY_ENABLE
 
 #include <cstdlib>
@@ -40,4 +41,5 @@ void operator delete[](void *ptr, std::size_t /*size*/) noexcept {
     TracyFree(ptr);
     std::free(ptr);
 }
+#endif
 #endif

@@ -76,12 +76,13 @@ build:deb:
       apt-get install -y dpkg-dev debhelper cmake ninja-build git
 
       if [ "${DEB_TARGET_ARCH}" = "${HOST_ARCH}" ]; then
-        apt-get install -y build-essential libmbedtls-dev libspdlog-dev libubsan1
+        apt-get install -y build-essential libmbedtls-dev libspdlog-dev libgoogle-perftools-dev libubsan1
       else
         apt-get install -y \
           "crossbuild-essential-${DEB_TARGET_ARCH}" \
           "libmbedtls-dev:${DEB_TARGET_ARCH}" \
           "libspdlog-dev:${DEB_TARGET_ARCH}" \
+          "libgoogle-perftools-dev:${DEB_TARGET_ARCH}" \
           "libubsan1:${DEB_TARGET_ARCH}"
       fi
   script:
