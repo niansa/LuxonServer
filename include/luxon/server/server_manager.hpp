@@ -74,11 +74,21 @@ struct ServerConfig {
     std::vector<std::string> regions;
 };
 
+struct Credentials {
+    std::string username = "admin", password_hash;
+
+    operator bool() const noexcept { return !password_hash.empty(); }
+
+    bool is_hash_valid() const noexcept;
+};
+
 #ifdef LUXON_SERVER_ENABLE_WEBSERVER
 struct HttpServerConfig {
     bool enabled = false;
-    std::string address = "0.0.0.0";
+    std::string address = "127.0.0.1";
     uint16_t port = 5088;
+    Credentials basic_auth;
+    bool basic_auth_was_plain{};
 };
 #endif
 
@@ -159,7 +169,7 @@ struct ServerManagerConfig {
     ///
     /// \brief Enable embedded HTTP server
     ///
-    ServerManagerConfig& enable_http(std::string address = "0.0.0.0", uint16_t port = 5088) {
+    ServerManagerConfig& enable_http(std::string address = "127.0.0.1", uint16_t port = 5088) {
         http = HttpServerConfig{true, std::move(address), port};
         return *this;
     }

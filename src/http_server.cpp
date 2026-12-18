@@ -4,6 +4,7 @@
 #include "http_server.hpp"
 #include "json.hpp"
 #include "server_manager.hpp"
+#include "string_hash.hpp"
 #include "apps.hpp"
 #include "lobby.hpp"
 #include "game.hpp"
@@ -59,6 +60,8 @@ INCBIN(style_css, LUXON_SERVER_WEB_ROOT "/style.css");
 #else
 #define FCNTL fcntl
 #endif
+
+#define SERVER_VALUE "LuxonServer (" __DATE__ " " __TIME__ ")"
 
 using json = nlohmann::json;
 using namespace luxon::ser;
@@ -116,6 +119,76 @@ void url_decode_in_place(std::string& path) {
     }
     path = std::move(result);
 }
+
+namespace base64 {
+namespace detail {
+constexpr std::array<uint8_t, 256> make_decode_table() noexcept {
+    std::array<uint8_t, 256> t{};
+    for (size_t i = 0; i < t.size(); ++i)
+        t[i] = 255;
+    for (uint8_t i = 0; i < 26; ++i) {
+        t[static_cast<uint8_t>('A' + i)] = i;
+        t[static_cast<uint8_t>('a' + i)] = static_cast<uint8_t>(26 + i);
+    }
+    for (uint8_t i = 0; i < 10; ++i) {
+        t[static_cast<uint8_t>('0' + i)] = static_cast<uint8_t>(52 + i);
+    }
+    t[static_cast<uint8_t>('+')] = 62;
+    t[static_cast<uint8_t>('/')] = 63;
+    t[static_cast<uint8_t>('=')] = 64;
+    return t;
+}
+
+inline constexpr auto decodeTable = make_decode_table();
+} // namespace detail
+
+inline std::string decode(std::string_view src) {
+    if (src.empty())
+        return {};
+    if (src.size() % 4 != 0) {
+        throw std::invalid_argument("Invalid Base64 length");
+    }
+
+    size_t out_len = (src.size() / 4) * 3;
+    if (src.back() == '=') {
+        --out_len;
+        if (src[src.size() - 2] == '=')
+            --out_len;
+    }
+
+    std::string out;
+    out.reserve(out_len);
+
+    for (size_t i = 0; i < src.size(); i += 4) {
+        const uint8_t c0 = detail::decodeTable[static_cast<uint8_t>(src[i + 0])];
+        const uint8_t c1 = detail::decodeTable[static_cast<uint8_t>(src[i + 1])];
+        const uint8_t c2 = detail::decodeTable[static_cast<uint8_t>(src[i + 2])];
+        const uint8_t c3 = detail::decodeTable[static_cast<uint8_t>(src[i + 3])];
+
+        if (c0 >= 64 || c1 >= 64 || c2 > 64 || c3 > 64) {
+            throw std::invalid_argument("Invalid Base64 character");
+        }
+        if (i + 4 < src.size() && (c2 == 64 || c3 == 64)) {
+            throw std::invalid_argument("Unexpected Base64 padding");
+        }
+        if (c2 == 64 && c3 != 64) {
+            throw std::invalid_argument("Malformed Base64 padding");
+        }
+
+        const uint32_t triple = (static_cast<uint32_t>(c0) << 18) | (static_cast<uint32_t>(c1) << 12) |
+                                (static_cast<uint32_t>(c2 == 64 ? 0 : c2) << 6) |
+                                static_cast<uint32_t>(c3 == 64 ? 0 : c3);
+
+        out.push_back(static_cast<char>((triple >> 16) & 0xFF));
+        if (c2 != 64)
+            out.push_back(static_cast<char>((triple >> 8) & 0xFF));
+        if (c3 != 64)
+            out.push_back(static_cast<char>(triple & 0xFF));
+    }
+
+    return out;
+}
+} // namespace base64
 
 namespace json_conv {
 json photon_val_to_json(const Value& val);
@@ -183,7 +256,8 @@ json photon_val_to_json(const Value& val) {
 } // namespace json_conv
 } // namespace
 
-HttpServer::HttpServer(ServerManager& manager) : server_manager_(manager) {
+HttpServer::HttpServer(ServerManager& manager, const Credentials& authorization)
+    : server_manager_(manager), basic_auth_(authorization) {
     log_ = create_logger("HTTPServer");
 #ifdef LUXON_SERVER_ENABLE_VISUALIZER
     log_->set_level(log_level::trace);
@@ -243,6 +317,11 @@ bool HttpServer::bind(const std::string& address, uint16_t port) {
     on_create_fd(server_fd_);
 
     log_->info("Listening on http://{}:{}", address, port);
+
+    if (address != "127.0.0.1" && !basic_auth_)
+        log_->warn(
+            "HTTP server may be publicly reachable (listen address is non-loopback) and no authentication is set up!");
+
     return true;
 }
 
@@ -342,6 +421,11 @@ void HttpServer::service_now() {
     servicable_fds_.clear();
 }
 
+void HttpServer::warn_plain_password() {
+    log_->warn("For security replace plain 'password' in config file with this 'password_hash': {}",
+               basic_auth_.password_hash);
+}
+
 void HttpServer::queue_data(HttpClient& client, std::string_view data, bool close_connection) {
     ZoneScoped;
 
@@ -360,6 +444,32 @@ void HttpServer::handle_client_data(HttpClient& client) {
 
     const luxon::HttpRequest req = result.value();
     try {
+        if (basic_auth_) {
+            if (auto auth_header = req.headers.find("Authorization"); auth_header != req.headers.end()) {
+                // Make sure it's basic auth
+                if (!auth_header->second.starts_with("Basic ")) {
+                    send_unauthorized(client);
+                    return;
+                }
+
+                // Decode and split credentials
+                const auto decoded_credentials = base64::decode(std::string_view{auth_header->second}.substr(6));
+                auto [username, password] = common::utils::str_split_once(decoded_credentials, ':');
+
+                // Check username
+                const bool username_ok = secure_equals(basic_auth_.username, username);
+                const bool password_ok = secure_equals(basic_auth_.password_hash, bytes_to_hex(secure_hash(password)));
+
+                if (!(username_ok && password_ok)) {
+                    send_unauthorized(client);
+                    return;
+                }
+            } else {
+                send_unauthorized(client);
+                return;
+            }
+        }
+
         if (req.method == "POST" && req.path == "/batch") {
             try {
                 json batch_req = json::parse(req.body);
@@ -397,11 +507,13 @@ void HttpServer::handle_client_data(HttpClient& client) {
                                                      "Content-Type: {}\r\n"
                                                      "Content-Length: {}\r\n"
                                                      "Connection: close\r\n"
-                                                     "Server: LuxonServer (" __DATE__ " " __TIME__ ")\r\n"
+                                                     "Server: " SERVER_VALUE "\r\n"
                                                      "\r\n{}",
                                                      content_type, content.size(), content);
             queue_data(client, response, true);
         }
+    } catch (const std::invalid_argument& e) {
+        send_error(client, 400, "Bad Request");
     } catch (const std::out_of_range& e) {
         send_error(client, 404, "Not Found");
     } catch (const std::exception& e) {
@@ -414,7 +526,7 @@ void HttpServer::send_text_response(HttpClient& client, int status, std::string_
                                              "Content-Type: {}\r\n"
                                              "Content-Length: {}\r\n"
                                              "Connection: close\r\n"
-                                             "Server: LuxonServer (" __DATE__ " " __TIME__ ")\r\n"
+                                             "Server: " SERVER_VALUE "\r\n"
                                              "\r\n{}",
                                              status, content_type, body.size(), body);
     queue_data(client, response, true);
@@ -429,9 +541,23 @@ void HttpServer::send_error(HttpClient& client, int status, std::string_view mes
                                              "Content-Type: application/json\r\n"
                                              "Content-Length: {}\r\n"
                                              "Connection: close\r\n"
-                                             "Server: LuxonServer (" __DATE__ " " __TIME__ ")\r\n"
+                                             "Server: " SERVER_VALUE "\r\n"
                                              "\r\n{}",
                                              status, body_str.size(), body_str);
+    queue_data(client, response, true);
+}
+
+void HttpServer::send_unauthorized(HttpClient& client) {
+    const json err_body = {{"error", "Unauthorized"}};
+    const std::string body_str = err_body.dump();
+    const std::string response = std::format("HTTP/1.1 401 Unauthorized\r\n"
+                                             "WWW-Authenticate: Basic realm=\"Luxon Server\", charset=\"UTF-8\"\r\n"
+                                             "Content-Type: application/json\r\n"
+                                             "Content-Length: {}\r\n"
+                                             "Connection: close\r\n"
+                                             "Server: " SERVER_VALUE "\r\n"
+                                             "\r\n{}",
+                                             body_str.size(), body_str);
     queue_data(client, response, true);
 }
 

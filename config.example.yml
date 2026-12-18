@@ -58,5 +58,7 @@ TickTimeBudget: 2000
 
 HTTP:
   enabled: false
-  address: 0.0.0.0
+  address: 127.0.0.1
   port: 5088
+  #username: admin
+  #password: SuperSecretP455W0RD?ChangeMe!

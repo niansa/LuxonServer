@@ -1720,7 +1720,7 @@ void serverManagerConfigEnableHttp(ServerManagerConfigHandle config, const char 
     ffi_safe_exec([=] {
         if (auto *c = unwrap<server::ServerManagerConfig>(config)) {
 #ifdef LUXON_SERVER_ENABLE_WEBSERVER
-            c->enable_http(address ? address : "0.0.0.0", port);
+            c->enable_http(address ? address : "127.0.0.1", port);
 #endif
         }
     });

@@ -191,11 +191,12 @@ add_library(luxon_server_lib
     include/luxon/server/handler_masterserver.hpp  include/luxon/server/peer_persistence.hpp  src/game.cpp    src/metrics.cpp src/sock_selector.cpp
     include/luxon/server/game.hpp  include/luxon/server/handler_nameserver.hpp    include/luxon/server/server_manager.hpp src/incbin.h       src/yaml.cpp
     include/luxon/server/sock_selector.hpp  include/luxon/server/json_fwd.hpp      src/peer.cpp src/yaml.hpp
-    include/luxon/server/lobby.hpp    include/luxon/server/string_hash.hpp  src/handler_base.cpp src/json.hpp      src/peer_persistence.cpp
+    include/luxon/server/lobby.hpp    include/luxon/server/string_hash.hpp src/string_hash.cpp  src/handler_base.cpp src/json.hpp      src/peer_persistence.cpp
     include/luxon/server/hookpoints.hpp
     include/luxon/server/data_model.hpp
     include/luxon/server/pfr_pack.hpp
     include/luxon/server/sqlite3.h src/sqlite3.c
+    src/picosha2.h
     include/luxon/server/coro_support.hpp
     src/lobby_vt.hpp src/lobby_vt.cpp
 

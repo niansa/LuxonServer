@@ -22,6 +22,7 @@ namespace server {
 class ServerManager;
 class App;
 struct Lobby;
+struct Credentials;
 
 class HttpServer {
 public:
@@ -34,7 +35,7 @@ public:
     std::function<void(socket_t)> on_create_fd;
     std::function<void(socket_t)> on_delete_fd;
 
-    explicit HttpServer(ServerManager& manager);
+    explicit HttpServer(ServerManager& manager, const Credentials& authorization);
     ~HttpServer();
 
     // Bind to port and start listening (non-blocking)
@@ -42,6 +43,9 @@ public:
 
     void service_later(int fd);
     void service_now();
+
+    // Warn about plain password in config file
+    void warn_plain_password();
 
 private:
     constexpr static size_t MAX_PAYLOAD_SIZE = 64 * 1024; // 64KB
@@ -64,7 +68,7 @@ private:
 
     std::vector<int> servicable_fds_;
 
-    std::string index_html;
+    const Credentials& basic_auth_;
 
     void queue_data(HttpClient& client, std::string_view data, bool close_connection);
 
@@ -73,6 +77,7 @@ private:
     void send_text_response(HttpClient& client, int status, std::string_view body, std::string_view content_type);
     void send_json_response(HttpClient& client, int status, const nlohmann::json& body);
     void send_error(HttpClient& client, int status, std::string_view message);
+    void send_unauthorized(HttpClient& client);
 
 #ifdef LUXON_ENET_ENABLE_METRICS
     // Prometheus generator

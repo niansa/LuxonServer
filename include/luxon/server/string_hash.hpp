@@ -4,9 +4,13 @@
 #pragma once
 
 #include <string_view>
+#include <array>
+#include <span>
 #include <cstdint>
 
 namespace server {
+using SecureHash = std::array<unsigned char, 32>;
+
 // FNV-1a (64-bit), non-secure
 [[nodiscard]]
 constexpr std::size_t string_hash(std::string_view s) noexcept {
@@ -37,4 +41,12 @@ struct StringPairHasher {
         return h1 ^ (h2 + 0x9e3779b9 + (h1 << 6) + (h1 >> 2));
     }
 };
+
+SecureHash secure_hash(std::string_view s) noexcept;
+std::string bytes_to_hex(std::span<const unsigned char> bytes);
+
+bool is_secure_hash_hex(std::string_view s) noexcept;
+
+bool secure_equals(std::string_view trusted, std::string_view untrusted) noexcept;
+bool secure_equals(std::span<const unsigned char> trusted, std::span<const unsigned char> untrusted) noexcept;
 } // namespace server

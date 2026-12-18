@@ -48,6 +48,7 @@
 #include "platform.hpp"
 #include "peer.hpp"
 #include "logger.hpp"
+#include "string_hash.hpp"
 #include "handler_nameserver.hpp"
 #include "handler_masterserver.hpp"
 #include "handler_gameserver.hpp"
@@ -308,7 +309,8 @@ void ParseServersSection(ServerManagerConfig& config, Yaml::Node& section) {
 
 #ifdef LUXON_SERVER_ENABLE_WEBSERVER
 void ParseHttpSection(ServerManagerConfig& config, Yaml::Node& section) {
-    ValidateAllowedKeys(section, "HTTP", {"enabled", "active", "address", "port"});
+    ValidateAllowedKeys(section, "HTTP",
+                        {"enabled", "active", "address", "port", "username", "password_hash", "password"});
 
     const bool has_enabled = !section["enabled"].IsNone();
     const bool has_active = !section["active"].IsNone();
@@ -327,6 +329,30 @@ void ParseHttpSection(ServerManagerConfig& config, Yaml::Node& section) {
 
     if (auto port = ReadOptionalScalar<uint16_t>(section, "port", "HTTP"))
         http_cfg.port = *port;
+
+    if (auto username = ReadOptionalScalar<std::string>(section, "username", "HTTP"))
+        http_cfg.basic_auth.username = *username;
+
+    if (auto password_hash = ReadOptionalScalar<std::string>(section, "password_hash", "HTTP")) {
+        http_cfg.basic_auth.password_hash = *password_hash;
+
+        // Make hash lower case
+        for (char& c : http_cfg.basic_auth.password_hash) {
+            if (c >= 'A' && c <= 'Z')
+                c = static_cast<char>(c - 'A' + 'a');
+        }
+
+        if (!http_cfg.basic_auth.is_hash_valid())
+            ThrowConfigError("HTTP", "Given 'password_hash' value is invalid, is it a plain 'password'?");
+    }
+
+    if (auto password = ReadOptionalScalar<std::string>(section, "password", "HTTP")) {
+        if (!http_cfg.basic_auth.password_hash.empty())
+            ThrowConfigError("HTTP", "Both 'password_hash' and 'password' specified");
+
+        http_cfg.basic_auth.password_hash = bytes_to_hex(secure_hash(*password));
+        http_cfg.basic_auth_was_plain = true;
+    }
 
     config.http = std::move(http_cfg);
 }
@@ -385,6 +411,8 @@ template <typename T> T *GetRawPointer(T *ptr) { return ptr; }
 template <typename T> T *GetRawPointer(const std::shared_ptr<T>& ptr) { return ptr.get(); }
 template <typename T> T *GetRawPointer(const std::unique_ptr<T>& ptr) { return ptr.get(); }
 } // namespace
+
+bool Credentials::is_hash_valid() const noexcept { return is_secure_hash_hex(password_hash); }
 
 #ifdef LUXON_SERVER_ENABLE_MULTIPROCESSING
 ServerManagerConfig ServerManager::receive_config_from_ipc(IPC& ipc) {
@@ -840,12 +868,15 @@ void ServerManager::setup_http_server() {
     }
 
     log_->info("Initializing HTTP Server on port {}", http_config_->port);
-    http_server_.emplace(*this);
+    http_server_.emplace(*this, http_config_->basic_auth);
     http_server_->on_create_fd =
         std::bind(&SockSelector::add_read_fd, &sock_selector_, std::placeholders::_1, [this](int fd) { http_server_->service_later(fd); });
     http_server_->on_delete_fd = std::bind(&SockSelector::remove_fd, &sock_selector_, std::placeholders::_1);
     if (!http_server_->bind(http_config_->address, http_config_->port))
         log_->error("Failed to bind HTTP server to port {}! Is the port already in use?", http_config_->port);
+
+    if (http_config_->basic_auth_was_plain)
+        http_server_->warn_plain_password();
 }
 #endif
 

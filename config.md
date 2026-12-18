@@ -53,5 +53,8 @@ See [settings_database.md](settings_database.md) for more info.
 Configures the embedded web interface and HTTP API:
 
 * **`enabled`** (boolean, default `false`): Enables the embedded HTTP server.
-* **`address`** (string, default `"0.0.0.0"`): IP address to bind the HTTP server to.
+* **`address`** (string, default `"127.0.0.1"`): IP address to bind the HTTP server to.
 * **`port`** (integer, default `5088`): Port to bind the HTTP server to.
+* **`username`** (string, default `"admin"`): Username to use for basic auth.
+* **`password`** (string): Password to use for basic auth. Enables basic auth. Prints hashed password for `password_hash` on startup.
+* **`password_hash`** (string): SHA256 hashed password to use for basic auth. Enables basic auth.
