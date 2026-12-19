@@ -17,7 +17,8 @@
 namespace server {
 namespace {
 std::string create_token(size_t length = 32) {
-    static std::random_device gen;
+    static std::random_device gendev;
+    std::mt19937_64 gen(gendev());
     const std::string_view charset = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
     std::uniform_int_distribution<size_t> dist(0, charset.size() - 1);
 
