@@ -19,11 +19,15 @@ std::shared_ptr<server::logger> create_logger(const std::string& name) {
     if (custom_create_logger)
         return custom_create_logger(name);
 
-#ifdef LUXON_SERVER_ENABLE_PLUGINS
-    return spdlog::stdout_color_mt(name);
+#if defined(LUXON_SERVER_MULTITHREADED)
+    static auto sink = std::make_shared<spdlog::sinks::stdout_color_sink_mt>();
 #else
-    return spdlog::stdout_color_st(name);
+    static auto sink = std::make_shared<spdlog::sinks::stdout_color_sink_st>();
 #endif
+
+    auto log = std::make_shared<server::logger>(name, sink);
+    log->set_level(spdlog::get_level());
+    return log;
 }
 #else
 std::function<void(log_level level, std::string message)> custom_log_sink;
