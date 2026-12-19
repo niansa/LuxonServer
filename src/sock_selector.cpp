@@ -69,6 +69,7 @@ bool SockSelector::run(unsigned timeout_ms) {
 
     for (int i = 0; i < nfds; ++i) {
         const socket_t fd = static_cast<socket_t>(events_[i].data.u64);
+        ZoneScopedN("SockSelector_callback");
         callbacks_[fd](fd);
     }
 
@@ -89,9 +90,12 @@ bool SockSelector::run(unsigned timeout_ms) {
     if (fd_count < 0)
         return false;
 
-    for (auto fd : fds_)
-        if (FD_ISSET(fd, &read_fd_wset) || FD_ISSET(fd, &write_fd_wset) || FD_ISSET(fd, &except_fd_wset))
+    for (auto fd : fds_) {
+        if (FD_ISSET(fd, &read_fd_wset) || FD_ISSET(fd, &write_fd_wset) || FD_ISSET(fd, &except_fd_wset)) {
+            ZoneScopedN("SockSelector_callback");
             callbacks_[fd](fd);
+        }
+    }
 
     return true;
 #endif
