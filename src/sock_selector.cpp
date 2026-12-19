@@ -62,7 +62,7 @@ bool SockSelector::run(unsigned timeout_ms) {
     int t = (timeout_ms == 0) ? -1 : static_cast<int>(timeout_ms);
     int nfds = epoll_wait(epoll_fd_, events_.data(), events_.size(), t);
 
-    ZoneScoped;
+    ZoneScopedN("SockSelector_run");
 
     if (nfds < 0)
         return false;
