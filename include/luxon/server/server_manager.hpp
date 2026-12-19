@@ -206,6 +206,14 @@ public:
 private:
     SockSelector sock_selector_;
 
+    common::Timer startup_time_;
+    common::Timer last_slow_update_;
+#ifdef LUXON_SERVER_MULTITHREADED
+    std::mutex scheduled_tasks_mutex_;
+#endif
+    std::priority_queue<ScheduledTask, std::vector<ScheduledTask>, std::greater<ScheduledTask>> scheduled_tasks_;
+    bool shutting_down_ = false;
+
     std::shared_ptr<logger> log_;
     std::vector<ServerConfig> configs_;
     std::vector<std::string> regions_;
@@ -213,19 +221,12 @@ private:
     decltype(servers_)::iterator next_server_it_;
     std::list<HandlerPtr<HandlerBase>> connections_;
     std::vector<std::shared_ptr<Game>> external_games_;
-    std::priority_queue<ScheduledTask, std::vector<ScheduledTask>, std::greater<ScheduledTask>> scheduled_tasks_;
 #ifdef LUXON_SERVER_ENABLE_MULTIPROCESSING
     IPC parent_ipc_;
     IPC *ipc_broadcast_skip_{};
     bool is_subprocess_{};
     std::unordered_map<uint16_t, IPC> subprocesses_;
 #endif
-#ifdef LUXON_SERVER_MULTITHREADED
-    std::mutex scheduled_tasks_mutex_;
-#endif
-
-    common::Timer startup_time_;
-    common::Timer last_slow_update_;
 
 #ifdef LUXON_SERVER_ENABLE_WEBSERVER
     std::optional<HttpServerConfig> http_config_;
@@ -291,6 +292,8 @@ public:
     ///
     explicit ServerManager(IPC&& ipc);
 
+    ~ServerManager();
+
     ///
     /// \brief Receive ServerManagerConfig from parent
     ///
@@ -329,6 +332,9 @@ public:
     /// \param callback Function to be called
     ///
     void add_scheduled_task(unsigned delay_ms, std::function<void()>&& callback) {
+        if (shutting_down_)
+            return;
+
         unsigned target_time = startup_time_.get() + delay_ms;
 #ifdef LUXON_SERVER_MULTITHREADED
         std::scoped_lock L(scheduled_tasks_mutex_);

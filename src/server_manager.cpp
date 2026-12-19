@@ -618,6 +618,12 @@ ServerManager::ServerManager(ServerManagerConfig config
 ServerManager::ServerManager(IPC&& ipc) : ServerManager(receive_config_from_ipc(ipc), std::move(ipc)) {}
 #endif
 
+ServerManager::~ServerManager() {
+    shutting_down_ = true;
+    connections_.clear();
+    servers_.clear();
+}
+
 std::string_view ServerManager::get_static_endpoint_address_str(std::string_view address) {
     for (auto& cfg : configs_) {
         if (cfg.external_address == address)
@@ -677,15 +683,22 @@ std::string_view ServerManager::get_random_server_address(ServerType server_type
 void ServerManager::run_scheduled_tasks() {
     ZoneScoped;
 
-    if (scheduled_tasks_.empty())
-        return;
+    std::function<void()> callback;
+    {
+#ifdef LUXON_SERVER_MULTITHREADED
+        std::scoped_lock L(scheduled_tasks_mutex_);
+#endif
+        if (scheduled_tasks_.empty())
+            return;
 
-    const auto& task = scheduled_tasks_.top();
-    if (task.execution_time < startup_time_.get()) {
-        auto callback = task.cb;
+        const auto& task = scheduled_tasks_.top();
+        if (task.execution_time >= startup_time_.get())
+            return;
+
+        callback = task.cb;
         scheduled_tasks_.pop();
-        callback();
     }
+    callback();
 }
 
 void ServerManager::stun_keepalive(enet::EnetServer& server, uint16_t port) {
