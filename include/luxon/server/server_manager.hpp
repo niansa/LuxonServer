@@ -270,6 +270,8 @@ public:
     Metric busy_time, idle_time;
 #endif
 
+    ~ServerManager();
+
     ///
     /// \brief Construct manager from YAML config file
     ///
@@ -291,8 +293,6 @@ public:
     /// \note Configuration will be received from parent via IPC
     ///
     explicit ServerManager(IPC&& ipc);
-
-    ~ServerManager();
 
     ///
     /// \brief Receive ServerManagerConfig from parent
