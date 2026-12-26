@@ -175,13 +175,13 @@ build:nintendo_3ds:
     - mv build/luxon_server.elf build/luxon_server.devkitarm.rel+debinfo.elf
     - mv build/luxon_server.3dsx build/luxon_server.devkitarm.release.3dsx
 
-# RelWithDebInfo build amd64 via Debian Trixie (FreeBSD 15.0 Sysroot)
+# RelWithDebInfo build amd64 via Debian Trixie (FreeBSD 15.2 Sysroot)
 build:freebsd:amd64:
   extends: .build_template
   image: debian:trixie
   before_script:
     - apt-get update && apt-get install -y clang lld cmake ninja-build git wget xz-utils
-    - wget https://download.freebsd.org/releases/amd64/15.0-RELEASE/base.txz
+    - wget https://download.freebsd.org/releases/amd64/15.2-RELEASE/base.txz
     - mkdir -p freebsd-sysroot
     - tar -xf base.txz -C freebsd-sysroot
   script:
