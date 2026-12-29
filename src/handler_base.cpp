@@ -103,11 +103,14 @@ Awaitable<> HandlerBase::HandleENetCommand(enet::EnetCommand&& cmd) {
         if (auto expected_request = luxon::parse_raw_http(std::string_view{reinterpret_cast<const char *>(payload.data()), payload.size()})) {
             lco_await HandleHTTPRequest(std::move(*expected_request), cmd.header);
         } else {
-            // We don't know what this is!
-            peer_->log->warn("Invalid packet ({} bytes in length) received: {}", payload.size(), expected_message.error().message);
-#ifdef LUXON_SERVER_ENABLE_VISUALIZER
-            luxon::visualizer::helpers::print_hex_dump(payload, 2);
-#endif
+            // We don't know what this is! Hex format and dump payload
+            std::string hex;
+            hex.reserve(payload.size() * 2);
+            for (uint8_t b : payload)
+                std::format_to(std::back_inserter(hex), "{:02x}", b);
+
+            peer_->log->warn("Invalid packet ({} bytes in length) received: {}: {}", payload.size(),
+                             expected_message.error().message, hex);
         }
 
         lco_return;
