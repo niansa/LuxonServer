@@ -199,9 +199,11 @@ Awaitable<> HandlerBase::HandleInitRequest(ser::InitMessage&& req, const enet::E
     if (protocol) {
         proto_ = std::move(protocol);
         send(proto_->Serialize(ser::InitResponseMessage{}), enet::EnetSendOptions{cmd_header.channel_id});
-        peer_->log->info("Connection init complete");
+        peer_->log->info("Connection init complete, game uses gp binary v{}.{}", req.protocol_major,
+                         req.protocol_minor);
     } else {
-        peer_->log->error("Connection init failed: Protocol mismatch");
+        peer_->log->error("Connection init failed: Unknown gp binary protocol version {}.{}", req.protocol_major,
+                          req.protocol_minor);
         peer_->disconnect();
     }
 
