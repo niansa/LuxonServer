@@ -51,7 +51,7 @@ Awaitable<> GameServerHandler::HandleDisconnect() {
         if (game_peer_) {
 
             // Cleanup cache if enabled
-            if (game->flags & luxon::GameProps::CleanupCacheOnLeave)
+            if (game->flags & luxon::GameFlags::DeleteCacheOnLeave)
                 game->event_cache.remove_if([&](const Event& cached_event) { return cached_event.sender_actor_id == game_peer_->actor_id; });
 
             if (!has_left_) {
