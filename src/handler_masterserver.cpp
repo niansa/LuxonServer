@@ -88,7 +88,7 @@ void MasterServerHandler::HandleSlowUpdate() {
 
             // Send game list updates
             ser::EventMessage event;
-            event.event_code = EventCodes::GameList;
+            event.event_code = EventCodes::GameListUpdate;
             event.parameters[DictKeyCodes::LoadBalancing::GameList] = std::move(game_list);
             send(proto_->Serialize(event));
         }
